@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import 'package:jahitko/core/theme/app_color.dart';
+import 'package:jahitko/core/providers/catalog_provider.dart';
+import 'package:jahitko/core/utils/formatters.dart';
 import 'package:jahitko/data/models/clothing_model.dart';
 
-import '../../data/dummy/dummy_catalog.dart';
 import '../../shared/widgets/brand_header.dart';
 
 class CatalogPage extends StatefulWidget {
-  final ValueChanged<String> onOrder;
+  final ValueChanged<ClothingModel> onOrder;
 
   const CatalogPage({
     super.key,
@@ -22,19 +25,32 @@ class _CatalogPageState extends State<CatalogPage> {
 
   final filters = [
     'Semua',
-    'Atasan Batik',
-    'Satu Set Batik',
-    'Atasan Kebaya',
-    'Satu Set Kebaya',
+    'Batik',
+    'Kebaya',
+    'Batik Satu Set',
+    'Kebaya Satu Set',
   ];
 
   @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      context.read<CatalogProvider>().fetchCatalogs();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final items = selected == 'Semua'
-        ? dummyCatalog
-        : dummyCatalog
-            .where((item) => item.category == selected)
-            .toList();
+    final catalogProvider = context.watch<CatalogProvider>();
+
+    final List<ClothingModel> allItems = catalogProvider.catalogs;
+
+    final List<ClothingModel> items = selected == 'Semua'
+        ? allItems
+        : allItems.where((item) => item.category == selected).toList();
 
     return Column(
       children: [
@@ -43,7 +59,6 @@ class _CatalogPageState extends State<CatalogPage> {
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(15),
-
             children: [
               const Text(
                 'Katalog Model Pakaian',
@@ -63,32 +78,24 @@ class _CatalogPageState extends State<CatalogPage> {
 
               const SizedBox(height: 13),
 
+              // FILTER KATEGORI
               SizedBox(
                 height: 38,
-
                 child: ListView(
                   scrollDirection: Axis.horizontal,
-
                   children: filters.map((filter) {
                     return Padding(
                       padding: const EdgeInsets.only(right: 7),
-
                       child: ChoiceChip(
                         label: Text(
                           filter,
                           style: const TextStyle(fontSize: 11),
                         ),
-
                         selected: selected == filter,
-
                         selectedColor: AppColors.navy,
-
                         labelStyle: TextStyle(
-                          color: selected == filter
-                              ? Colors.white
-                              : Colors.black,
+                          color: selected == filter ? Colors.white : Colors.black,
                         ),
-
                         onSelected: (_) {
                           setState(() {
                             selected = filter;
@@ -102,29 +109,85 @@ class _CatalogPageState extends State<CatalogPage> {
 
               const SizedBox(height: 12),
 
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
+              // LOADING
+              if (catalogProvider.isLoading && allItems.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(35),
+                  child: Center(
+                    child: CircularProgressIndicator(),
+                  ),
+                )
 
-                itemCount: items.length,
+              // ERROR
+              else if (catalogProvider.error != null && allItems.isEmpty)
+                Center(
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.wifi_off,
+                        size: 45,
+                        color: Colors.grey,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        catalogProvider.error!,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 10),
+                      ElevatedButton(
+                        onPressed: () {
+                          context.read<CatalogProvider>().fetchCatalogs();
+                        },
+                        child: const Text('Coba Lagi'),
+                      ),
+                    ],
+                  ),
+                )
 
-                gridDelegate:
-                    const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 0.67,
+              // DATA KOSONG
+              else if (items.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(30),
+                  child: Center(
+                    child: Text(
+                      'Belum ada model pakaian tersedia.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+
+              // GRID KATALOG
+              else
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: items.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 0.67,
+                  ),
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+
+                    return CatalogCard(
+                      item: item,
+                      onTap: () {
+                        widget.onOrder(item);
+                      },
+                    );
+                  },
                 ),
 
-                itemBuilder: (context, index) {
-                  return CatalogCard(
-                    item: items[index],
-                    onTap: () {
-                      widget.onOrder(items[index].name);
-                    },
-                  );
-                },
-              ),
+              // LOADING SAAT REFRESH
+              if (catalogProvider.isLoading && allItems.isNotEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Center(
+                    child: CircularProgressIndicator(),
+                  ),
+                ),
             ],
           ),
         ),
@@ -133,8 +196,9 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 }
 
-extension on Object? {
-}
+// ==================================================
+// KARTU KATALOG
+// ==================================================
 
 class CatalogCard extends StatelessWidget {
   final ClothingModel item;
@@ -156,42 +220,57 @@ class CatalogCard extends StatelessWidget {
           color: const Color(0xFFFFC66D),
         ),
       ),
-
       clipBehavior: Clip.antiAlias,
-
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // GAMBAR PRODUK DARI LARAVEL
           Expanded(
             child: Container(
               width: double.infinity,
               color: const Color(0xFFD9D1C9),
+              child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                  ? Image.network(
+                      item.imageUrl!,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      loadingBuilder: (context, child, progress) {
+                        if (progress == null) {
+                          debugPrint('Gambar berhasil dimuat: ${item.name}');
+                          return child;
+                        }
 
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.checkroom,
-                    size: 54,
-                    color: Color(0xFF795548),
-                  ),
+                        return const Center(
+                          child: CircularProgressIndicator(),
+                        );
+                      },
+                      errorBuilder: (context, error, stackTrace) {
+                        debugPrint('Gagal memuat gambar: ${item.name}');
+                        debugPrint('URL: ${item.imageUrl}');
+                        debugPrint('Error: $error');
 
-                  Text(
-                    item.imageLabel,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: Colors.black54,
-                      letterSpacing: 1.5,
+                        return const Center(
+                          child: Icon(
+                            Icons.broken_image,
+                            size: 54,
+                            color: Color(0xFF795548),
+                          ),
+                        );
+                      },
+                    )
+                  : const Center(
+                      child: Icon(
+                        Icons.checkroom,
+                        size: 54,
+                        color: Color(0xFF795548),
+                      ),
                     ),
-                  ),
-                ],
-              ),
             ),
           ),
 
+          // INFORMASI PRODUK
           Padding(
             padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
-
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -208,7 +287,7 @@ class CatalogCard extends StatelessWidget {
                 const SizedBox(height: 3),
 
                 Text(
-                  item.description,
+                  item.description ?? '',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -219,8 +298,9 @@ class CatalogCard extends StatelessWidget {
 
                 const SizedBox(height: 5),
 
+                // Diperbaiki: dulu "Rp ${item.price}" menghasilkan "Rp 350000.0"
                 Text(
-                  'Rp ${item.price}',
+                  formatRupiah(item.price),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 11,
@@ -231,16 +311,15 @@ class CatalogCard extends StatelessWidget {
 
                 SizedBox(
                   width: double.infinity,
-
                   child: FilledButton(
                     onPressed: onTap,
-
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFFFFE6B0),
                       foregroundColor: AppColors.navy,
-                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 7,
+                      ),
                     ),
-
                     child: const Text(
                       'Pesan Model ini',
                       style: TextStyle(fontSize: 10),
