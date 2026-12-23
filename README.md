@@ -5,7 +5,7 @@ Team Septi
 1. Denovan Septian Jovana (2305101047)
 2. Regan Altah Putra A(2305101044)
 3. Giandra Dhafin Apriyani (2305101052)
-4. Joand Aldo R (2305101059)
+4. Joand Aldo R (2305101058)
 5. Aldi Zacky Fernanda (2305101061)
 
 Jahitko adalah aplikasi pemesanan jahit pakaian custom berbasis Flutter. Pelanggan dapat melihat katalog batik dan kebaya, mengirim detail pesanan kepada penjahit, serta memantau progres pengerjaan.
